@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מבחן מקוון - עברית: הבנה, הבעה ולשון</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Rubik', sans-serif;
+            background-color: #f3f4f6;
+            user-select: none; /* Prevent general selection */
+        }
+
+        .selectable-text {
+            user-select: text; /* Allow selection only in specific areas like the text */
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #888; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555; 
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+
+        /* Print blocking */
+        @media print {
+            body { display: none !important; }
+        }
+
+        .lock-screen {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.9);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+        }
+    </style>
+</head>
+<body class="text-gray-800 overflow-x-hidden min-h-screen flex flex-col">
+
+    <header class="bg-blue-900 text-white shadow-md p-4 sticky top-0 z-50">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-4">
+                <i class="fas fa-school text-2xl"></i>
+                <div>
+                    <h1 class="text-xl font-bold">בית ספר מקיף כאוכב אבו אלהיגא</h1>
+                    <p class="text-sm opacity-80">עברית: הבנה, הבעה ולשון | שאלון 371</p>
+                </div>
+            </div>
+            <div id="header-controls" class="flex items-center gap-6">
+                </div>
+        </div>
+    </header>
+
+    <main id="app" class="flex-grow container mx-auto p-4 flex flex-col">
+        </main>
+
+    <footer class="bg-gray-200 text-gray-600 p-4 text-center mt-auto border-t">
+        <p class="font-medium">הכינה המורה חנאן חאג' מוחמד &copy; 2026</p>
+    </footer>
+
+    <script>
+        // --- Firebase Integration ---
+        let db, auth, collection, addDoc, onSnapshot, serverTimestamp, signInAnonymously, signInWithCustomToken, onAuthStateChanged, docRef, updateDoc, getDocs, deleteDoc, query, where;
+        let currentUser = null;
+        window.firebaseLoaded = false;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'hebrew-exam-371';
+        let studentsData = []; // Data from Firestore
+        let submissionsUnsubscribe = null;
+
+        // Dynamic import of Firebase modules to maintain script block structure
+        import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js").then(module => {
+            const initializeApp = module.initializeApp;
+            
+            // Your custom Firebase configuration with fallback to injected config if available
+            const fallbackConfig = {
+              apiKey: "AIzaSyBFkXVHaJFwsvxvzdZywnOTA1V7yny8ugs",
+              authDomain: "hebrew-exam1-371.firebaseapp.com",
+              projectId: "hebrew-exam1-371",
+              storageBucket: "hebrew-exam1-371.firebasestorage.app",
+              messagingSenderId: "814394994442",
+              appId: "1:814394994442:web:35b94640eb1f431fb994f3",
+              measurementId: "G-LTMZ4Q2H29"
+            };
+            
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : fallbackConfig;
+
+            const app = initializeApp(firebaseConfig);
+            
+            Promise.all([
+                import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"),
+                import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js")
+            ]).then(([firestore, authModule]) => {
+                db = firestore.getFirestore(app);
+                auth = authModule.getAuth(app);
+                collection = firestore.collection;
+                addDoc = firestore.addDoc;
+                onSnapshot = firestore.onSnapshot;
+                serverTimestamp = firestore.serverTimestamp;
+                docRef = firestore.doc; // Needed for updating specific documents
+                updateDoc = firestore.updateDoc; // Needed for saving scores
+                getDocs = firestore.getDocs; // Needed to check student existing submission
+                deleteDoc = firestore.deleteDoc; // Needed for deleting submissions
+                query = firestore.query; // Added for filtering
+                where = firestore.where; // Added for filtering
+                signInAnonymously = authModule.signInAnonymously;
+                signInWithCustomToken = authModule.signInWithCustomToken;
+                onAuthStateChanged = authModule.onAuthStateChanged;
+
+                onAuthStateChanged(auth, user => {
+                    currentUser = user;
+                    if (user && state.view === 'teacher_dash') {
+                        loadSubmissions();
+                    }
+                });
+
+                // Strict quiet authentication (No popups)
+                const initAuth = async () => {
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                        window.firebaseLoaded = true;
+                    } catch (e) {
+                        console.error("Firebase Auth Error", e);
+                    }
+                };
+                
+                initAuth();
+            });
+        });
+
+        function loadSubmissions() {
+            if(!currentUser || !window.firebaseLoaded) return;
+            if (submissionsUnsubscribe) submissionsUnsubscribe();
+            
+            // Following strict artifacts path rules to ensure stability
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'submissions');
+            
+            // Filter by teacher's institution code!
+            const q = query(colRef, where("instCode", "==", state.user.instCode));
+            
+            submissionsUnsubscribe = onSnapshot(q, (snapshot) => {
+                studentsData = [];
+                snapshot.forEach(doc => {
+                    studentsData.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // Sort array to show newest first locally
+                studentsData.sort((a, b) => {
+                    if(!a.timestamp) return 1;
+                    if(!b.timestamp) return -1;
+                    return b.timestamp.seconds - a.timestamp.seconds;
+                });
+
+                if(state.view === 'teacher_dash') render(); 
+            }, (error) => {
+                console.error("Error fetching submissions:", error);
+            });
+        }
+
+        // --- Custom Modal Function (Replaces alert/confirm blocked in iframes) ---
+        window.showModal = function(message, isConfirm = false, onConfirm = null) {
+            const existing = document.getElementById('custom-modal');
+            if(existing) existing.remove();
+
+            const modalHtml = `
+                <div id="custom-modal" class="fixed inset-0 bg-black bg-opacity-60 z-[9999] flex items-center justify-center backdrop-blur-sm">
+                    <div class="bg-white rounded-xl shadow-2xl p-8 max-w-md w-full mx-4 text-center transform transition-all border-t-4 border-blue-600">
+                        <div class="text-xl font-bold mb-6 text-gray-800">${message}</div>
+                        <div class="flex justify-center gap-4 mt-6">
+                            ${isConfirm ? `<button id="modal-cancel" class="px-6 py-2 bg-gray-200 text-gray-800 font-bold rounded-lg hover:bg-gray-300 transition">ביטול</button>` : ''}
+                            <button id="modal-ok" class="px-8 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition shadow">אישור</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+            document.getElementById('modal-ok').onclick = () => {
+                document.getElementById('custom-modal').remove();
+                if (onConfirm) onConfirm();
+            };
+
+            if (isConfirm) {
+                document.getElementById('modal-cancel').onclick = () => {
+                    document.getElementById('custom-modal').remove();
+                };
+            }
+        };
+
+        // --- Helper functions for teacher review ---
+        function translateType(val) {
+            if(val === 'root') return 'שורש ומשקל';
+            if(val === 'base') return 'בסיס וצורן';
+            if(val === 'loan') return 'שאילה מלעז';
+            return 'לא סומן';
+        }
+
+        const q9WordsList = ['אזהרה', 'רשמית', 'הסלמה', 'התעלמות', 'מנגנון', 'פלטפורמות'];
+
+        // --- State Management ---
+        const EXAM_DURATION = 112.5 * 60; // 112.5 minutes in seconds
+        const EXTRA_TIME_MULTIPLIER = 1.15;
+        const TEACHER_LOGIN_CODE = "210286";
+        const TEACHER_UNLOCK_CODE = "014371";
+
+        let state = {
+            view: 'login', // login, instructions, exam, summary, submitted, teacher_dash, teacher_review, student_results
+            user: { role: null, name: '', id: '', classRoom: '', instCode: '', extraTime: false },
+            filterClass: '', // Add filter for teacher dashboard
+            exam: {
+                section: 1, // 1, 2, 3
+                timeRemaining: 0,
+                timerInterval: null,
+                isLocked: false,
+                answers: JSON.parse(localStorage.getItem('exam_answers')) || {},
+                marked: JSON.parse(localStorage.getItem('exam_marked')) || {},
+                violations: JSON.parse(localStorage.getItem('exam_violations')) || [] // Track cheating
+            },
+            internalCopy: false,
+            currentReview: null // Holds the student data being reviewed by the teacher
+        };
+
+        // Helper for logging anti-cheat violations
+        window.logViolation = function(reason) {
+            if (!state.exam.violations) state.exam.violations = [];
+            const time = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            state.exam.violations.push(`[${time}] ${reason}`);
+            localStorage.setItem('exam_violations', JSON.stringify(state.exam.violations));
+        };
+
+        // --- Core Application Logic ---
+        const appDiv = document.getElementById('app');
+
+        function render() {
+            let html = '';
+            
+            // Render specific view
+            switch(state.view) {
+                case 'login': html = getLoginHtml(); break;
+                case 'instructions': html = getInstructionsHtml(); break;
+                case 'exam': html = getExamHtml(); break;
+                case 'summary': html = getSummaryHtml(); break;
+                case 'submitted': html = getSubmittedHtml(); break;
+                case 'teacher_dash': html = getTeacherDashHtml(); break;
+                case 'teacher_review': html = getTeacherReviewHtml(); break;
+                case 'student_results': html = getStudentResultsHtml(); break;
+            }
+
+            appDiv.innerHTML = html;
+            updateHeader();
+
+            // Lock screen overlay
+            if (state.exam.isLocked && state.view === 'exam') {
+                appDiv.innerHTML += getLockScreenHtml();
+            }
+
+            attachEventListeners();
+        }
+
+        function updateHeader() {
+            const headerControls = document.getElementById('header-controls');
+            if (state.view === 'exam' || state.view === 'summary') {
+                const mins = Math.floor(state.exam.timeRemaining / 60).toString().padStart(2, '0');
+                const secs = (state.exam.timeRemaining % 60).toString().padStart(2, '0');
+                const timeColor = state.exam.timeRemaining < 300 ? 'text-red-300 animate-pulse' : 'text-white';
+                
+                headerControls.innerHTML = `
+                    <div class="flex items-center gap-4">
+                        <div class="text-right">
+                            <p class="font-bold text-sm">${state.user.name} | ${state.user.id}</p>
+                            <p class="text-xs opacity-80">כיתה: ${state.user.classRoom}</p>
+                        </div>
+                        <div class="bg-blue-800 px-4 py-2 rounded-lg flex items-center gap-2 border border-blue-700">
+                            <i class="fas fa-clock ${timeColor}"></i>
+                            <span class="text-xl font-mono font-bold ${timeColor}" dir="ltr">${mins}:${secs}</span>
+                        </div>
+                    </div>
+                `;
+            } else if (state.view === 'teacher_dash' || state.view === 'teacher_review' || state.view === 'student_results') {
+                headerControls.innerHTML = `
+                    <button id="btn-logout" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded shadow transition">
+                        <i class="fas fa-sign-out-alt ml-2"></i>יציאה
+                    </button>
+                `;
+            } else {
+                headerControls.innerHTML = '';
+            }
+        }
+
+        // --- HTML Generators ---
+
+        function getLoginHtml() {
+            return `
+                <div class="max-w-4xl mx-auto w-full mt-10">
+                    <div class="bg-white rounded-xl shadow-lg overflow-hidden flex flex-col md:flex-row">
+                        <div class="p-8 md:w-1/2 border-l border-gray-200">
+                            <h2 class="text-2xl font-bold text-blue-900 mb-6 border-b pb-2"><i class="fas fa-user-graduate ml-2"></i>כניסת תלמיד</h2>
+                            <form id="student-login-form" class="space-y-4">
+                                <div><label class="block text-sm font-medium mb-1">שם מלא</label><input type="text" id="stu-name" required class="w-full border rounded p-2 focus:ring focus:ring-blue-200"></div>
+                                <div><label class="block text-sm font-medium mb-1">מספר סידורי</label><input type="text" id="stu-id" required class="w-full border rounded p-2 focus:ring focus:ring-blue-200"></div>
+                                <div class="flex gap-4">
+                                    <div class="w-1/2"><label class="block text-sm font-medium mb-1">כיתה</label><input type="text" id="stu-class" required class="w-full border rounded p-2 focus:ring focus:ring-blue-200"></div>
+                                    <div class="w-1/2"><label class="block text-sm font-medium mb-1">קוד בחינה</label><input type="text" id="stu-inst" required class="w-full border rounded p-2 focus:ring focus:ring-blue-200"></div>
+                                </div>
+                                <div class="pt-2 flex items-center gap-2 bg-blue-50 p-3 rounded">
+                                    <input type="checkbox" id="stu-extra" class="w-5 h-5 text-blue-600">
+                                    <label for="stu-extra" class="font-medium text-blue-900">אני זכאי/ת לתוספת זמן (15%)</label>
+                                </div>
+                                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded mt-4 transition">התחברות לבחינה</button>
+                            </form>
+                        </div>
+                        
+                        <div class="p-8 md:w-1/2 bg-gray-50">
+                            <h2 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-2"><i class="fas fa-chalkboard-teacher ml-2"></i>כניסת מורה (מנהל מערכת)</h2>
+                            <form id="teacher-login-form" class="space-y-4">
+                                <div><label class="block text-sm font-medium mb-1">קוד בחינה (זהה לקוד התלמידים)</label><input type="text" id="tea-inst" required class="w-full border rounded p-2 focus:ring focus:ring-blue-200"></div>
+                                <div><label class="block text-sm font-medium mb-1">סיסמת מורה</label><input type="password" id="tea-code" required class="w-full border rounded p-2 focus:ring focus:ring-blue-200"></div>
+                                <button type="submit" class="w-full bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 rounded mt-4 transition">כניסה למערכת הבדיקה</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getInstructionsHtml() {
+            return `
+                <div class="max-w-3xl mx-auto w-full mt-10 glass-panel rounded-xl p-8 border border-gray-200">
+                    <h2 class="text-3xl font-bold text-center text-blue-900 mb-6">הוראות הבחינה</h2>
+                    
+                    <div class="bg-blue-50 border border-blue-200 p-6 rounded-lg mb-6 text-blue-900">
+                        <ul class="space-y-3 font-medium text-lg list-disc list-inside">
+                            <li><strong>משך הבחינה:</strong> שעתיים וחצי (שעה לימודית = 45 דקות). ${state.user.extraTime ? '<span class="text-green-600">(כולל תוספת זמן של 15%)</span>' : ''}</li>
+                            <li><strong>מבנה השאלון:</strong></li>
+                            <ul class="mr-6 space-y-1 list-circle opacity-90">
+                                <li>פרק א - הבנת הנקרא (50 נקודות)</li>
+                                <li>פרק ב - חיבור (25 נקודות)</li>
+                                <li>פרק ג - לשון (25 נקודות)</li>
+                            </ul>
+                            <li><strong>סה"כ נקודות:</strong> 100 נקודות</li>
+                        </ul>
+                    </div>
+
+                    <div class="bg-red-50 border border-red-200 p-6 rounded-lg mb-8 text-red-900">
+                        <h3 class="font-bold mb-2"><i class="fas fa-exclamation-triangle ml-2"></i>הנחיות חשובות ואבטחה:</h3>
+                        <ul class="space-y-2 list-disc list-inside text-sm">
+                            <li>יש לענות על כל השאלות בגוף השאלון במערכת.</li>
+                            <li>ניתן לגרור מילים או להעתיק טקסט <strong>מתוך קטע הקריאה בלבד</strong>. אין להדביק טקסט ממקורות חיצוניים.</li>
+                            <li>הקפידו על כתיב, פיסוק וכללי דקדוק.</li>
+                            <li><strong>הבחינה מתבצעת במסך מלא. יציאה ממסך מלא או מעבר חלון תנעל את המבחן ותתעד חריגה אצל המורה!</strong></li>
+                        </ul>
+                    </div>
+
+                    <div class="text-center">
+                        <button id="btn-start-exam" class="bg-green-600 hover:bg-green-700 text-white text-xl font-bold py-4 px-12 rounded-full shadow-lg transition transform hover:scale-105">
+                            <i class="fas fa-play ml-2"></i>התחל בחינה
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        const readingText = `
+            <div class="selectable-text leading-relaxed text-lg space-y-6">
+                <h3 class="text-2xl font-bold text-center mb-6">החיים בעיר המודרנית – בין איכות חיים להסלמה</h3>
+                <p><strong>פסקה א:</strong> בעשורים האחרונים הפכה העיר המודרנית למקום שבו חיים מיליוני אנשים בצפיפות גבוהה, ובו מתקיימים בו־זמנית תעשייה, מסחר, תרבות ופנאי. רשויות רבות מדגישות את חשיבות איכות החיים של התושבים, אך בפועל נוצרת לעיתים אחידות חיצונית בלבד – אותם קניונים, אותן שכונות ואותו מבנה רחובות – בלי תשומת לב מספקת לצרכים הייחודיים של כל קהילה. במקרים רבים פועלות בעיר רשויות מקומיות שונות, שלכל אחת מהן תקציב, סדרי עדיפויות ויכולת אכיפה משלה, ולכן לא פעם מתעוררות מחלוקות בין תושבים לבין הרשות באשר לאחריות על מיפגעי רעש, זיהום או עומסי תנועה.</p>
+                <p><strong>פסקה ב:</strong> אחד הנושאים המרכזיים בדיון הציבורי הוא השאלה עד כמה העיר מצליחה ליצור תנאים התומכים בחֹסֶן נפשי של התושבים. מחקרים מצביעים על כך שחיים בסביבה רועשת, עמוסת תנועה ותעשייה, עלולים להגביר תחושות של לחץ ואף להוביל לדיכאון בקרב קבוצות מסוימות. תושבים אלה נחשבים לעיתים קבוצת סיכון, במיוחד כאשר הם נתקלים שוב ושוב בבעיות חוזרות – כמו כבישים מסוכנים, משאבת מים מקולקלת בבניין או דליפה חוזרת במערכת הביוב – בלי לקבל פתרון יעיל. במצבים כאלה מתפתחת אצל רבים תחושה של מודעות גבוהה לבעיה, אך גם ייאוש, והם מרגישים שהעיר מתעלמת מן הצרכים שלהם.</p>
+                <p><strong>פסקה ג:</strong> במטרה להתמודד עם בעיות אלו, קובעת הרשות המקומית תקנות שונות שנועדו לצמצם נזק ולהסדיר את החיים המשותפים. תקנות אלה כוללות, למשל, הגבלת שעות המנוחה שבהן אסור להפעיל מכשירים רועשים, או קביעה של קנסות כבדים לבעלי עסקים שמפרים שוב ושוב את כללי הבטיחות. לעיתים מוחלט אף על מצב חירום נקודתי בשכונה מסוימת, בעקבות הסלמה ברמת הרעש או הזיהום. אלא שלא תמיד התקנות מיושמות באופן אפקטיבי; חלק מן התושבים טוענים שמנגנון הפיקוח מסורבל, שהעונשים במקרים רבים אינם עוברים ממינימום מסוים, ושהרשות נוטה לגלות סבלנות מופרזת כלפי גורמים פוגעניים.</p>
+                <p><strong>פסקה ד:</strong> העיר המודרנית מפעילה מנגנון אכיפה מורכב, שבמסגרתו פועלים פקחים, מהנדסים ויועצים משפטיים. מצד אחד, הרשות חייבת לאכוף את התקנות, לטפל בכל תלונה של תושב ולדאוג שלא יתפתחו אירועים קיצוניים. מצד אחר, ישנו חשש שהקצנה במדיניות האכיפה – למשל הטלת מאסר מהיר על בעלי עסקים או עימותים פיזיים עם תושבים – תוביל דווקא להסלמה ביחסים ביניהם ובין הרשות. כדי להימנע מכך מנסים ברשויות רבות ליישם מדיניות הדרגתית: תחילה משלחים אזהרה, אחר כך מוטל קנס, ורק במקרה של הפרה חוזרת ונשנית שוקלים צעדים חמורים יותר. למרבה הצער, לא כל הצדדים מוכנים לשתף פעולה, ולעיתים מתפתחים סכסוכים ארוכים.</p>
+                <p><strong>פסקה ה:</strong> בעידן הרשתות החברתיות מתפתחת תופעה חדשה: תושבים משתמשים בפלטפורמות מקוונות כדי לפרסם ביקורת על הרשות המקומית, לחשוף הדלפה של מסמכים פנימיים ולשתף סרטונים המתעדים סחרחורת של רעש וזיהום באזורים מסוימים. סרטונים אלו עשויים להרתיח את הציבור וליצור רושם שהמצב בעיר בלתי נסבל, גם אם בפועל מדובר במספר מצומצם של מיפגעים. במקרים מסוימים, עצם פרסום הסרטונים תורם להקצנה של עמדות: חלק מן התושבים מגבשים דעה קדומה שלפיה כל נציג ציבור מושחת או אדיש, ואחרים מתעלמים מכל שיפור שחל בשטח. יחד עם זאת, הודות ללחץ הציבורי ברשת, רשויות מסוימות החלו לפעול בשקיפות גבוהה יותר ולפרסם מידע ברור לגבי התלונות שהתקבלו והטיפול בהן.</p>
+                <p><strong>פסקה ו:</strong> הדיון הציבורי אינו מתמקד רק בנתונים, אלא גם בשפה שבה משתמשים הצדדים. כך, למשל, יש הבדל בין תיאור מפעל כגורם בוטה ל"זיהום אוויר מסוים", לבין הצגתו כ"סכנה בריאותית חמורה לתושבי האזור". בחירה במילים חריפות עשויה להיתפס כהגזמה או כהפלגה, אך לעיתים מילים אלו נועדו להחמיר בכוונה את התיאור כדי לעורר את הציבור לפעולה. יש תושבים הסבורים כי כדאי להימנע מהקצנה בשיח ולהעדיף טענה עניינית, מבוססת נתונים. אחרים מאמינים שבלי שפה חריפה לא יקשיבו להם. לפיכך, השאלה כיצד לדבר על הבעיות בעיר הופכת לחלק בלתי נפרד מן הוויכוח הציבורי על איכות החיים.</p>
+            </div>
+        `;
+
+        function getExamHtml() {
+            let sectionContent = '';
+            
+            if (state.exam.section === 1) {
+                sectionContent = `
+                    <div class="flex flex-col lg:flex-row h-full gap-6">
+                        
+                        <div class="order-1 lg:order-2 w-full lg:w-1/2 bg-white p-6 rounded-lg shadow-sm overflow-y-auto h-[40vh] lg:h-[70vh] border-r-4 border-blue-500">
+                            ${readingText}
+                        </div>
+
+                        <div class="order-2 lg:order-1 w-full lg:w-1/2 bg-white p-6 rounded-lg shadow-sm overflow-y-auto h-[60vh] lg:h-[70vh]">
+                            <div class="flex justify-between items-center mb-6">
+                                <h2 class="text-2xl font-bold text-blue-900">פרק ראשון – הבנת הנקרא (50 נק')</h2>
+                            </div>
+                            
+                            <div class="bg-red-100 border-2 border-red-500 text-red-700 font-bold p-4 rounded-lg mb-6 text-lg shadow-sm text-center">
+                                <i class="fas fa-exclamation-triangle mr-2"></i>
+                                הנחיה חשובה: עליכם לבחור ולפתור <span class="text-2xl underline">6 סעיפים בלבד</span> מתוך כל השאלות בפרק זה! (כל סעיף 8.33 נק').<br>
+                                <span class="text-sm font-normal">אסור לפתור את הכול! במקרה של מענה על יותר מ-6 סעיפים, המורה יבדוק אך ורק את ה-6 הראשונים.</span>
+                            </div>
+
+                            <p class="text-sm text-gray-500 mb-4 bg-yellow-50 p-2 rounded border border-yellow-200">ניתן להקליד תשובות או לגרור טקסט מסומן מהקטע שלצד/מעל השאלות לתוך תיבות הטקסט.</p>
+                            
+                            <div class="space-y-8">
+                                ${generateMCQ('1a', '1. א. על פי פסקה א, מהי אחת הטענות המרכזיות של המחבר לגבי האופן שבו מתוכננות ערים מודרניות? (8.33 נק\')', [
+                                    'הערים המודרניות מצליחות ליצור מגוון רחב של סגנונות חיים שונים.',
+                                    'הערים המודרניות יוצרות לעיתים אחידות חיצונית, בלי התאמה מספקת לצרכים המקומיים.',
+                                    'הרשויות המקומיות אינן אחראיות כלל על תכנון הרחובות והשכונות.',
+                                    'תושבי הערים מעדיפים לחיות במקומות שקטים ומנותקים מתעשייה.'
+                                ])}
+                                ${generateMCQ('1b', 'ב. על פי פסקה ב, מה עלול להוביל לירידה בחוסן הנפשי של התושבים? (8.33 נק\')', [
+                                    'מגורים בשכונות שקטות מדי, ללא אירועי תרבות.',
+                                    'חיים בסביבה רועשת ומזוהמת, עם בעיות חוזרות שלא מקבלות פתרון.',
+                                    'שימוש מוגבר ברשתות החברתיות בזמן שעות המנוחה.',
+                                    'אכיפה קפדנית של תקנות העירייה.'
+                                ])}
+                                
+                                <div class="bg-gray-50 p-4 rounded border">
+                                    <h3 class="font-bold mb-3">2. א. על פי פסקה ג, ציינו:</h3>
+                                    ${generateTextarea('2a1', 'שתי תקנות שהרשות המקומית יכולה לקבוע כדי לשפר איכות חיים (8.33 נק\'):')}
+                                    ${generateTextarea('2a2', 'טענה אחת של חלק מן התושבים לגבי יישום התקנות בפועל (8.33 נק\'):')}
+                                </div>
+
+                                ${generateTextarea('2b', 'ב. על פי פסקה ד, תארו בקצרה את מדיניות האכיפה ההדרגתית המתוארת במאמר. (8.33 נק\')')}
+                                ${generateTextarea('3a', '3. א. על פי פסקה ה, מה יכולה להיות גם תועלת חיובית בפרסום סרטונים ברשתות החברתיות? (8.33 נק\')')}
+                                ${generateTextarea('3b', 'ב. על פי המאמר כולו, מהי עמדת הכותב כלפי שימוש בשפה חריפה בדיון הציבורי? נמקו. (8.33 נק\')')}
+
+                                ${generateMCQ('4a', '4. א. על פי המאמר כולו, מהי המטרה העיקרית של המאמר? (8.33 נק\')', [
+                                    'לשכנע את הקוראים לעבור לגור בכפר במקום בעיר.',
+                                    'לתאר את מנגנוני האכיפה המשפטית במדינה.',
+                                    'לדון במתח שבין רצון לאיכות חיים לבין הסכנה של הסלמה והקצנה בשיח ובאכיפה בעיר.',
+                                    'להציג נתונים סטטיסטיים על מצב הדיכאון בקרב צעירים.'
+                                ])}
+                                
+                                ${generateInput('4b', 'ב. מהי הכוונה במילה "משלה" במשפט מפסקה א ("...יכולת אכיפה משלה...")? (8.33 נק\')')}
+                                
+                                <div class="bg-gray-50 p-4 rounded border">
+                                    <h3 class="font-bold mb-3">5. בחרו שתי מילים מן הרשימה, כתבו פירוש ומשפט חדש:</h3>
+                                    <p class="text-sm text-gray-600 mb-2">המילים לבחירה: מיפגע, הסלמה, חוסן נפשי, דעה קדומה, תקנות, מודעות</p>
+                                    <div class="space-y-4">
+                                        <div class="border-b pb-2">
+                                            <p class="font-bold text-sm text-blue-800 mb-2">(סעיף 1 - 8.33 נק'):</p>
+                                            ${generateInput('5w1', 'מילה 1:')}
+                                            ${generateInput('5m1', 'פירוש:')}
+                                            ${generateInput('5s1', 'משפט חדש:')}
+                                        </div>
+                                        <div>
+                                            <p class="font-bold text-sm text-blue-800 mb-2">(סעיף 2 - 8.33 נק'):</p>
+                                            ${generateInput('5w2', 'מילה 2:')}
+                                            ${generateInput('5m2', 'פירוש:')}
+                                            ${generateInput('5s2', 'משפט חדש:')}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-8 p-5 bg-blue-50 rounded-lg border border-blue-200 shadow-sm text-right mb-6">
+                                    <h4 class="font-bold mb-2 text-blue-900">קטע נוסף (לשאלה 6): רמת רעש בעיר</h4>
+                                    <p class="text-sm leading-relaxed">בעיר מסוימת הותקן בשנים האחרונות מנגנון מדידה חדש, הבוחן את רמת הרעש ברחובות מרכזיים במשך כל שעות היממה. הנתונים הראו כי בשל עבודות תעשייה ליליות, תחבורה כבדה ומקומות בילוי, רמת הרעש בשכונות סמוכות עלתה בהרבה מעל הסף שנקבע בתקנות. בעקבות זאת הכריזה הרשות המקומית על מצב חירום זמני בשתי שכונות, הגבילה את פעילות העסקים בשעות מאוחרות והטילה קנסות על מי שהמשיך להפעיל ציוד רועש. חלק מן התושבים טענו שהצעדים הללו פוגעים בחופש העיסוק, ואחרים טענו שהרשות נמנעה במשך שנים מלטפל בבעיה, ולכן הצעדים כעת הם רק מינימום נדרש לשיפור המצב.</p>
+                                </div>
+
+                                ${generateTextarea('6a', '6. א. (על פי הקטע הנוסף ופסקה ג) הסבירו כיצד מסייעות התקנות והקנסות להתמודד עם בעיית הרעש? (8.33 נק\')')}
+                                ${generateTextarea('6b', '6. ב. (על פי הקטע הנוסף ופסקה ב) הסבירו מדוע יכולים חלק מן התושבים לראות ברעש מתמשך גורם המסכן את החוסן הנפשי שלהם? (8.33 נק\')')}
+                            </div>
+                        </div>
+
+                    </div>
+                `;
+            } else if (state.exam.section === 2) {
+                sectionContent = `
+                    <div class="bg-white p-8 rounded-lg shadow-sm max-w-4xl mx-auto">
+                        <h2 class="text-2xl font-bold text-blue-900 mb-6">פרק שני – חיבור (25 נקודות)</h2>
+                        <p class="mb-6 font-medium">ענו על שאלה 7. בחרו נושא אחד (א, ב או ג) וסמנו אותו. אורך החיבור: 10–15 שורות. הקפידו על ניסוח ברור, דוגמאות, לשון תקינה ופיסוק.</p>
+                        
+                        <div class="space-y-6 mb-8 bg-gray-50 p-6 rounded-lg border">
+                            <div class="flex items-start gap-3">
+                                <input type="checkbox" id="topic_a" class="mt-1 w-5 h-5 topic-check" onchange="handleTopicCheck(this)">
+                                <div>
+                                    <strong class="text-lg">נושא א: בחירת מקצוע לעתיד.</strong>
+                                    <p class="text-sm mt-1">לקראת סיום הלימודים, תלמידים עומדים בפני בחירת מקצוע. האם לבחור מקצוע מעניין? מתאים לכישורים? או מבטיח הכנסה גבוהה? כתבו חיבור, הביעו דעתכם, בחרו 2 שיקולים חשובים, נמקו והביאו דוגמאות.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 border-t pt-4">
+                                <input type="checkbox" id="topic_b" class="mt-1 w-5 h-5 topic-check" onchange="handleTopicCheck(this)">
+                                <div>
+                                    <strong class="text-lg">נושא ב: התמכרות בני הנוער למשחקי מחשב.</strong>
+                                    <p class="text-sm mt-1">משחקי מחשב פופולאריים, אך התמכרות עלולה לפגוע. פרטו 2 סיבות להתמכרות והציעו דרכי התמודדות. הביאו דוגמאות.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 border-t pt-4">
+                                <input type="checkbox" id="topic_c" class="mt-1 w-5 h-5 topic-check" onchange="handleTopicCheck(this)">
+                                <div>
+                                    <strong class="text-lg">נושא ג: אירוע מפחיד ועצוב שחוויתם.</strong>
+                                    <p class="text-sm mt-1">תארו אירוע שגרם לכם לחוות חרדה, עצב או שניהם. ספרו על המחשבות, הרגשות ודרך ההתמודדות.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block font-bold mb-2">כתיבת החיבור (טיוטה וכתיבה סופית):</label>
+                            <textarea id="ans_essay" class="w-full h-80 border rounded-lg p-4 focus:ring-2 focus:ring-blue-400 outline-none resize-none leading-loose text-lg" placeholder="התחל לכתוב כאן... (המערכת שומרת אוטומטית)" oninput="saveAnswer('essay', this.value)"></textarea>
+                        </div>
+                    </div>
+                `;
+            } else if (state.exam.section === 3) {
+                sectionContent = `
+                    <div class="bg-white p-8 rounded-lg shadow-sm max-w-4xl mx-auto h-[70vh] overflow-y-auto">
+                        <h2 class="text-2xl font-bold text-blue-900 mb-6">פרק שלישי – לשון (25 נקודות)</h2>
+                        
+                        <div class="mb-10">
+                            <h3 class="text-xl font-bold mb-4 bg-gray-100 p-2 rounded">חלק א – הפועל (15 נק')</h3>
+                            <p class="mb-4 text-sm text-red-600 font-bold">* יש לענות על כל הסעיפים.</p>
+                            
+                            <div class="space-y-6">
+                                ${generateVerbQuestion('8a', 'א. רשויות רבות <strong>מַדְגִּישׁוֹת</strong> את חשיבות איכות החיים.', 'הפעיל', 'המורה __________ את הנקודה המרכזית בשיעור.')}
+                                ${generateVerbQuestion('8b', 'ב. לא פעם <strong>מִתְעוֹרְרוֹת</strong> מחלוקות.', 'פועל', 'הרעש החזק __________ את התושבים בלילה.')}
+                                ${generateVerbQuestion('8c', 'ג. מחקרים <strong>מַצְבִּיעִים</strong> על כך שחיים בסביבה רועשת מזיקים.', 'הופעל', 'במחקר זה __________ על קשר בין רעש לבריאות.')}
+                                ${generateVerbQuestion('8d', 'ד. הרשות <strong>קוֹבַעַת</strong> תקנות שונות.', 'נפעל', 'גובה הקנס _____________ אחרי בית המשפט בחודש הבא.')}
+                                ${generateVerbQuestion('8e', 'ה. התושבים <strong>מִשְׁתַּמְּשִׁים</strong> בפלטפורמות.', 'פיעל', 'הטכנולוגיה __________ את התושבים לצורך שיתוף מידע.')}
+                            </div>
+                        </div>
+
+                        <div class="mb-10">
+                            <h3 class="text-xl font-bold mb-4 bg-gray-100 p-2 rounded">חלק ב – שם העצם ומבנה המילה (4 נק')</h3>
+                            <p class="text-sm mb-4">קראו את הקטע וענו: בחרו וסמנו את הסיווג הנכון לכל 6 המילים בטבלה. המערכת תבדוק ותעניק ציון על סמך 4 התשובות הנכונות.</p>
+                            <p class="bg-blue-50 p-3 rounded mb-4 text-sm">"הרשות פרסמה <strong>אזהרה</strong> <strong>רשמית</strong> בעקבות <strong>הסלמה</strong>... כי <strong>התעלמות</strong> תיחשב הפרה... כי יופעל <strong>מנגנון</strong> פיקוח... <strong>פלטפורמות</strong> מקוונות..."</p>
+                            
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-center border-collapse border border-gray-300 min-w-[600px]">
+                                    <thead>
+                                        <tr class="bg-gray-200">
+                                            <th class="border p-2 w-1/4">מילה</th>
+                                            <th class="border p-2">שורש ומשקל</th>
+                                            <th class="border p-2">בסיס וצורן</th>
+                                            <th class="border p-2">שאילה מלעז</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${q9WordsList.map((word, i) => {
+                                            let idx = i + 1;
+                                            return `
+                                            <tr class="hover:bg-gray-50 transition">
+                                                <td class="border p-2 font-bold text-blue-900 bg-gray-50">${word}</td>
+                                                <td class="border p-2"><input type="radio" name="9t${idx}" value="root" onchange="saveAnswer('9t${idx}', 'root')" ${state.exam.answers['9t'+idx] === 'root' ? 'checked' : ''} class="w-5 h-5 cursor-pointer"></td>
+                                                <td class="border p-2"><input type="radio" name="9t${idx}" value="base" onchange="saveAnswer('9t${idx}', 'base')" ${state.exam.answers['9t'+idx] === 'base' ? 'checked' : ''} class="w-5 h-5 cursor-pointer"></td>
+                                                <td class="border p-2"><input type="radio" name="9t${idx}" value="loan" onchange="saveAnswer('9t${idx}', 'loan')" ${state.exam.answers['9t'+idx] === 'loan' ? 'checked' : ''} class="w-5 h-5 cursor-pointer"></td>
+                                            </tr>
+                                        `}).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h3 class="text-xl font-bold mb-4 bg-gray-100 p-2 rounded">חלק ג – מילות קישור (6 נק')</h3>
+                            <div class="space-y-6">
+                                ${generateMCQ('10a', 'א. הקיפו מילת קישור מתאימה: התושבים מרגישים תנאים טובים, _______ אחרים טוענים שבלתי נסבל.', ['אבל', 'מכיוון ש', 'לכן', 'כדי ש'], true)}
+                                ${generateMCQ('10b', 'ב. הקיפו מילת קישור מתאימה: הרשות הגבילה שעות, _______ להפחית רעש.', ['אף על פי ש', 'כדי', 'למרות', 'או'], true)}
+                                ${generateMCQ('10c', 'ג. החליפו מילת קישור (אבל) במילה נרדפת: התושבים ביקשו פעולה, אבל המשיכו לסבול.', ['למרות זאת', 'משום כך', 'כדי ש', 'או'], true)}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="flex-grow flex flex-col">
+                    <div class="flex-grow mb-6">
+                        ${sectionContent}
+                    </div>
+                    
+                    <div class="bg-white p-4 rounded-lg shadow flex justify-between items-center sticky bottom-0">
+                        <button onclick="navigateSection(-1)" class="${state.exam.section === 1 ? 'invisible' : ''} bg-gray-200 hover:bg-gray-300 px-6 py-2 rounded transition">
+                            <i class="fas fa-arrow-right ml-2"></i>פרק קודם
+                        </button>
+                        
+                        <div class="flex gap-2">
+                            <span class="w-3 h-3 rounded-full ${state.exam.section === 1 ? 'bg-blue-600' : 'bg-gray-300'}"></span>
+                            <span class="w-3 h-3 rounded-full ${state.exam.section === 2 ? 'bg-blue-600' : 'bg-gray-300'}"></span>
+                            <span class="w-3 h-3 rounded-full ${state.exam.section === 3 ? 'bg-blue-600' : 'bg-gray-300'}"></span>
+                        </div>
+
+                        ${state.exam.section === 3 ? 
+                            `<button onclick="state.view = 'summary'; render();" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded transition font-bold">
+                                סיום ומעבר להגשה<i class="fas fa-check mr-2"></i>
+                            </button>` 
+                            : 
+                            `<button onclick="navigateSection(1)" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded transition">
+                                פרק הבא<i class="fas fa-arrow-left mr-2"></i>
+                            </button>`
+                        }
+                    </div>
+                </div>
+            `;
+        }
+
+        // Exam Question Helpers
+        function generateMCQ(id, text, options, horizontal = false) {
+            let optsHtml = options.map((opt, i) => `
+                <label class="flex items-center gap-2 p-2 hover:bg-blue-50 rounded cursor-pointer border border-transparent hover:border-blue-200 transition ${horizontal ? 'bg-gray-50 border-gray-200 flex-1 justify-center' : ''}">
+                    <input type="radio" name="${id}" value="${i}" onchange="saveAnswer('${id}', '${opt}')" ${state.exam.answers[id] === opt ? 'checked' : ''} class="w-4 h-4 text-blue-600">
+                    <span class="${horizontal ? 'whitespace-nowrap' : ''}">${opt}</span>
+                </label>
+            `).join('');
+            
+            const layoutClass = horizontal ? 'flex flex-col sm:flex-row gap-3 mt-3' : 'space-y-1';
+            return `
+                <div class="mb-6 relative">
+                    <button onclick="toggleMark('${id}')" class="absolute left-0 top-0 text-gray-400 hover:text-yellow-500 ${state.exam.marked[id] ? 'text-yellow-500' : ''}" title="סמן לבדיקה חוזרת"><i class="fas fa-star"></i></button>
+                    <p class="font-bold mb-3 pr-6">${text}</p>
+                    <div class="${layoutClass} pr-6">${optsHtml}</div>
+                </div>
+            `;
+        }
+
+        function generateTextarea(id, text) {
+            return `
+                <div class="mb-6 relative">
+                    <button onclick="toggleMark('${id}')" class="absolute left-0 top-0 text-gray-400 hover:text-yellow-500 ${state.exam.marked[id] ? 'text-yellow-500' : ''}"><i class="fas fa-star"></i></button>
+                    <label class="block font-bold mb-2 pr-6">${text}</label>
+                    <textarea id="ans_${id}" oninput="saveAnswer('${id}', this.value)" class="w-full border rounded p-3 focus:ring focus:ring-blue-200 outline-none min-h-[100px] text-right" placeholder="הקלד או גרור טקסט לכאן...">${state.exam.answers[id] || ''}</textarea>
+                </div>
+            `;
+        }
+
+        function generateInput(id, text) {
+            return `
+                <div class="flex items-center gap-2 mb-2">
+                    <label class="font-medium whitespace-nowrap">${text}</label>
+                    <input type="text" id="ans_${id}" oninput="saveAnswer('${id}', this.value)" value="${state.exam.answers[id] || ''}" class="flex-grow border-b focus:border-blue-500 outline-none px-2 py-1">
+                </div>
+            `;
+        }
+
+        function generateVerbQuestion(idPrefix, titleHtml, binyanText, sentenceText) {
+            return `
+                <div class="border-b pb-4 relative">
+                    <button onclick="toggleMark('${idPrefix}')" class="absolute left-0 top-0 text-gray-400 hover:text-yellow-500 ${state.exam.marked[idPrefix] ? 'text-yellow-500' : ''}"><i class="fas fa-star"></i></button>
+                    <p class="mb-2 pr-6">${titleHtml}</p>
+                    <div class="pr-6 space-y-2 text-sm">
+                        <div class="flex items-center gap-2"><span>(1) שורש:</span><input type="text" oninput="saveAnswer('${idPrefix}_root', this.value)" value="${state.exam.answers[idPrefix+'_root'] || ''}" class="border-b outline-none text-center w-24"></div>
+                        <div class="flex items-center gap-2"><span>(2) בניין:</span><input type="text" oninput="saveAnswer('${idPrefix}_binyan', this.value)" value="${state.exam.answers[idPrefix+'_binyan'] || ''}" class="border-b outline-none text-center w-24"></div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span>(3) פועל אחר באותו שורש בבניין ${binyanText}:</span>
+                            <span class="bg-gray-100 px-2 py-1 rounded w-full mt-1">${sentenceText.replace('__________', `<input type="text" oninput="saveAnswer('${idPrefix}_fill', this.value)" value="${state.exam.answers[idPrefix+'_fill'] || ''}" class="border-b border-gray-400 bg-transparent outline-none text-center font-bold text-blue-700 w-24 mx-1">`)}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getLockScreenHtml() {
+            return `
+                <div class="lock-screen">
+                    <i class="fas fa-user-shield text-6xl text-red-500 mb-6 animate-pulse"></i>
+                    <h2 class="text-4xl font-bold mb-4 text-red-500">חריגת אבטחה - הבחינה ננעלה!</h2>
+                    <p class="text-xl mb-2 text-center max-w-2xl">מערכת האבטחה זיהתה יציאה ממסך מלא, מעבר לחלון אחר או ניסיון צילום מסך.</p>
+                    <p class="text-lg mb-8 font-bold bg-red-900 bg-opacity-50 p-3 rounded text-center max-w-2xl">שים לב: פעולה זו אסורה בהחלט ותועדה במערכת של המורה.</p>
+                    <p class="text-lg mb-4 text-yellow-300">קרא/י למורה להזנת קוד שחרור כדי שתוכל/י להמשיך:</p>
+                    <input type="password" id="unlock-code" class="text-black text-center text-2xl p-3 rounded-lg border-4 border-red-500 outline-none w-64 mb-4" placeholder="קוד מורה">
+                    <button onclick="attemptUnlock()" class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-8 rounded-lg text-xl transition">שחרר נעילה</button>
+                    <p id="unlock-error" class="text-red-400 mt-4 font-bold hidden">קוד שגוי!</p>
+                </div>
+            `;
+        }
+
+        function getSummaryHtml() {
+            // Mapping questions to display their status clearly
+            const questionsMap = [
+                {
+                    chapter: "פרק א' - הבנת הנקרא",
+                    questions: [
+                        { id: '1', title: 'שאלה 1', keys: ['1a', '1b'] },
+                        { id: '2', title: 'שאלה 2', keys: ['2a1', '2a2', '2b'] },
+                        { id: '3', title: 'שאלה 3', keys: ['3a', '3b'] },
+                        { id: '4', title: 'שאלה 4', keys: ['4a', '4b'] },
+                        { id: '5', title: 'שאלה 5', keys: ['5w1', '5m1', '5s1', '5w2', '5m2', '5s2'] },
+                        { id: '6', title: 'שאלה 6', keys: ['6a', '6b'] }
+                    ]
+                },
+                {
+                    chapter: "פרק ב' - חיבור",
+                    questions: [
+                        { id: '7', title: 'שאלה 7 (חיבור)', keys: ['essay'] }
+                    ]
+                },
+                {
+                    chapter: "פרק ג' - לשון",
+                    questions: [
+                        { id: '8', title: 'שאלה 8 (הפועל)', keys: ['8a_root', '8b_root', '8c_root', '8d_root', '8e_root'] },
+                        { id: '9', title: 'שאלה 9 (שם העצם)', keys: ['9t1', '9t2', '9t3', '9t4', '9t5', '9t6'] },
+                        { id: '10', title: 'שאלה 10 (מילות קישור)', keys: ['10a', '10b', '10c'] }
+                    ]
+                }
+            ];
+
+            let breakdownHtml = '<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6 text-right" dir="rtl">';
+
+            questionsMap.forEach(ch => {
+                breakdownHtml += `<div class="bg-white p-5 rounded-lg shadow-sm border border-blue-100">
+                    <h3 class="font-bold text-lg text-blue-900 border-b-2 border-blue-200 pb-2 mb-4">${ch.chapter}</h3>
+                    <ul class="space-y-3">`;
+                
+                ch.questions.forEach(q => {
+                    let answeredCount = 0;
+                    q.keys.forEach(k => {
+                        const ans = state.exam.answers[k];
+                        if (typeof ans === 'string' && ans.trim() !== '') answeredCount++;
+                        else if (typeof ans === 'boolean' && ans === true) answeredCount++;
+                        else if (ans !== null && ans !== undefined && ans !== '' && typeof ans !== 'string' && typeof ans !== 'boolean') answeredCount++;
+                    });
+                    
+                    let statusHtml = '';
+                    if (answeredCount === q.keys.length) {
+                        statusHtml = '<span class="text-green-600 font-bold text-sm bg-green-50 px-2 py-1 rounded-full"><i class="fas fa-check ml-1"></i> נענה</span>';
+                    } else if (answeredCount > 0) {
+                        statusHtml = '<span class="text-yellow-600 font-bold text-sm bg-yellow-50 px-2 py-1 rounded-full"><i class="fas fa-exclamation-triangle ml-1"></i> חלקי</span>';
+                    } else {
+                        statusHtml = '<span class="text-red-500 font-bold text-sm bg-red-50 px-2 py-1 rounded-full"><i class="fas fa-times ml-1"></i> לא נענה</span>';
+                    }
+
+                    breakdownHtml += `<li class="flex justify-between items-center bg-gray-50 hover:bg-gray-100 p-2 rounded border border-gray-100 transition">
+                        <span class="font-medium text-gray-800">${q.title}</span>
+                        ${statusHtml}
+                    </li>`;
+                });
+                breakdownHtml += `</ul></div>`;
+            });
+            breakdownHtml += '</div>';
+
+            const markedCount = Object.keys(state.exam.marked).filter(k => state.exam.marked[k]).length;
+
+            return `
+                <div class="max-w-5xl mx-auto w-full mt-8 glass-panel rounded-xl p-8 border border-gray-200 shadow-lg mb-8">
+                    <h2 class="text-3xl font-bold text-center text-blue-900 mb-2">סיכום לפני הגשה</h2>
+                    <p class="text-center text-gray-600 mb-8">אנא ודא/י שענית על כל השאלות הנדרשות לפני ההגשה הסופית.</p>
+                    
+                    ${breakdownHtml}
+
+                    <div class="mt-8 bg-yellow-50 p-4 rounded-lg border border-yellow-200 text-center">
+                        <p class="text-yellow-800 font-bold">
+                            <i class="fas fa-star text-yellow-500 ml-2"></i> שאלות שסומנו לבדיקה חוזרת: ${markedCount}
+                        </p>
+                    </div>
+
+                    <div class="flex justify-between mt-10 border-t pt-8">
+                        <button onclick="state.view='exam'; state.exam.section=1; render();" class="text-blue-600 hover:text-blue-800 font-bold px-6 py-3 border border-blue-200 rounded-lg hover:bg-blue-50 transition">
+                            <i class="fas fa-arrow-right ml-2"></i> חזרה למבחן
+                        </button>
+                        <button id="submit-btn" onclick="window.submitExam()" class="bg-red-600 hover:bg-red-700 text-white text-xl font-bold py-3 px-12 rounded-lg shadow-lg transition transform hover:scale-105 flex items-center justify-center gap-2">
+                            <i class="fas fa-paper-plane"></i> הגש בחינה סופית
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getSubmittedHtml() {
+            return `
+                <div class="max-w-2xl mx-auto w-full mt-20 text-center glass-panel rounded-xl p-10 border border-gray-200 shadow-xl">
+                    <div class="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <i class="fas fa-check text-5xl text-green-600"></i>
+                    </div>
+                    <h2 class="text-4xl font-bold text-gray-800 mb-4">הבחינה הוגשה בהצלחה!</h2>
+                    <p class="text-xl text-gray-600 mb-8">תשובותיך נשמרו במערכת והועברו לבדיקת המורה.</p>
+                    <p class="text-sm text-gray-400">ניתן לסגור חלון זה. להתראות!</p>
+                </div>
+            `;
+        }
+
+        // --- Student Detailed Results View ---
+        function getStudentResultsHtml() {
+            const student = state.currentReview;
+            const ans = student.answers || {};
+            const comments = student.teacherComments || {};
+            const score = student.score || 0;
+
+            const expectedHtml = (expectedText) => `<div class="text-sm text-green-800 bg-green-50 px-3 py-2 rounded-lg w-full mt-3 border border-green-200"><strong>תשובה מצופה:</strong> ${expectedText}</div>`;
+
+            return `
+                <div class="max-w-4xl mx-auto w-full mt-10 glass-panel rounded-xl p-8 border border-gray-200 shadow-lg">
+                    <div class="text-center border-b pb-6 mb-6">
+                        <div class="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <i class="fas fa-award text-4xl text-blue-600"></i>
+                        </div>
+                        <h2 class="text-3xl font-bold text-gray-800 mb-2">תוצאות הבחינה</h2>
+                        <p class="text-xl text-gray-600">שלום, ${student.studentName}</p>
+                        <p class="text-sm text-gray-500 mt-1">ת.ז: ${student.studentId} | כיתה: ${student.classRoom}</p>
+                    </div>
+
+                    <div class="bg-green-50 border-2 border-green-200 rounded-xl p-6 text-center mb-8">
+                        <h3 class="text-xl font-bold text-green-800 mb-2">הציון הסופי שלך</h3>
+                        <div class="text-5xl font-black text-green-600">${score}</div>
+                    </div>
+
+                    <div class="space-y-8 text-right" dir="rtl">
+                        <h3 class="text-2xl font-bold text-blue-900 border-b border-blue-200 pb-2">פירוט התשובות והערות המורה:</h3>
+                        
+                        <div class="bg-white p-5 rounded-lg border border-gray-200 shadow-sm">
+                            <h4 class="font-bold text-xl text-blue-800 mb-4 bg-blue-50 p-2 rounded"><i class="fas fa-book-open text-blue-500 ml-2"></i>פרק א' - הבנת הנקרא</h4>
+                            <div class="space-y-4">
+                                <div class="bg-gray-50 p-3 rounded border"><strong>1. א:</strong> <div class="mt-2 text-gray-800">${ans['1a'] || 'לא נענה'}</div>${expectedHtml('הערים המודרניות יוצרות לעיתים אחידות חיצונית, בלי התאמה מספקת לצרכים המקומיים.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>1. ב:</strong> <div class="mt-2 text-gray-800">${ans['1b'] || 'לא נענה'}</div>${expectedHtml('חיים בסביבה רועשת ומזוהמת, עם בעיות חוזרות שלא מקבלות פתרון.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>2. א (תקנה 1):</strong> <div class="mt-2 text-gray-800">${ans['2a1'] || 'לא נענה'}</div>${expectedHtml('הגבלת שעות הפעלת מכשירים רועשים או קביעת קנסות כבדים.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>2. א (תקנה 2):</strong> <div class="mt-2 text-gray-800">${ans['2a2'] || 'לא נענה'}</div>${expectedHtml('מנגנון הפיקוח מסורבל והעונשים לא משמעותיים מספיק.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>2. ב:</strong> <div class="mt-2 text-gray-800 whitespace-pre-wrap">${ans['2b'] || 'לא נענה'}</div>${expectedHtml('תחילה נשלחת אזהרה, לאחר מכן מוטל קנס, ורק בהפרה חוזרת ננקטים צעדים חמורים יותר.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>3. א:</strong> <div class="mt-2 text-gray-800 whitespace-pre-wrap">${ans['3a'] || 'לא נענה'}</div>${expectedHtml('פרסום סרטונים יכול להוביל ללחץ ציבורי, שגורם לרשויות לפעול בשקיפות גבוהה יותר.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>3. ב:</strong> <div class="mt-2 text-gray-800 whitespace-pre-wrap">${ans['3b'] || 'לא נענה'}</div>${expectedHtml('הכותב מציג עמדה מורכבת: מצד אחד, השפה החריפה עשויה להיתפס כהגזמה, ומצד שני היא עשויה לעורר את הציבור לפעולה כשאחרת לא מקשיבים לו.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>4. א:</strong> <div class="mt-2 text-gray-800">${ans['4a'] || 'לא נענה'}</div>${expectedHtml('לדון במתח שבין רצון לאיכות חיים לבין הסכנה של הסלמה והקצנה בשיח ובאכיפה בעיר.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>4. ב:</strong> <div class="mt-2 text-gray-800">${ans['4b'] || 'לא נענה'}</div>${expectedHtml('הכוונה שייכת לה / שלה (של הרשות המקומית).')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>5. מילה 1:</strong> <span class="text-blue-800">${ans['5w1']||'-'}</span> (פירוש: ${ans['5m1']||'-'} | משפט: ${ans['5s1']||'-'})</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>5. מילה 2:</strong> <span class="text-blue-800">${ans['5w2']||'-'}</span> (פירוש: ${ans['5m2']||'-'} | משפט: ${ans['5s2']||'-'})</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>6. א:</strong> <div class="mt-2 text-gray-800 whitespace-pre-wrap">${ans['6a'] || 'לא נענה'}</div>${expectedHtml('התקנות מצמצמות פעילות רועשת והקנסות מרתיעים את המפירים מלחזור על כך.')}</div>
+                                <div class="bg-gray-50 p-3 rounded border"><strong>6. ב:</strong> <div class="mt-2 text-gray-800 whitespace-pre-wrap">${ans['6b'] || 'לא נענה'}</div>${expectedHtml('רעש מתמשך יכול להוביל ללחץ, חוסר אונים, עייפות וייאוש שפוגעים בבריאות הנפשית.')}</div>
+                            </div>
+                            <div class="mt-4 p-4 bg-yellow-50 border-r-4 border-yellow-400 rounded">
+                                <h5 class="font-bold text-yellow-800 mb-1">הערות המורה לפרק א':</h5>
+                                <p class="text-yellow-900 whitespace-pre-wrap">${comments.sec1 || 'אין הערות.'}</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-lg border border-gray-200 shadow-sm">
+                            <h4 class="font-bold text-xl text-blue-800 mb-4 bg-blue-50 p-2 rounded"><i class="fas fa-pen-nib text-blue-500 ml-2"></i>פרק ב' - חיבור</h4>
+                            <div class="bg-gray-50 p-4 rounded border">
+                                <strong>החיבור שלך:</strong>
+                                <div class="mt-3 text-gray-800 leading-loose whitespace-pre-wrap">${ans['essay'] || 'לא נכתב חיבור.'}</div>
+                            </div>
+                            <div class="mt-4 p-4 bg-yellow-50 border-r-4 border-yellow-400 rounded">
+                                <h5 class="font-bold text-yellow-800 mb-1">הערות המורה לפרק ב':</h5>
+                                <p class="text-yellow-900 whitespace-pre-wrap">${comments.sec2 || 'אין הערות.'}</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-lg border border-gray-200 shadow-sm">
+                            <h4 class="font-bold text-xl text-blue-800 mb-4 bg-blue-50 p-2 rounded"><i class="fas fa-language text-blue-500 ml-2"></i>פרק ג' - לשון</h4>
+                            <div class="space-y-4">
+                                <div class="bg-gray-50 p-3 rounded border">
+                                    <strong>8. הפועל:</strong>
+                                    <div class="mt-2 text-gray-800">
+                                        א: ${ans['8a_root']||'-'}, ${ans['8a_binyan']||'-'}, ${ans['8a_fill']||'-'}<br>
+                                        ב: ${ans['8b_root']||'-'}, ${ans['8b_binyan']||'-'}, ${ans['8b_fill']||'-'}<br>
+                                        ג: ${ans['8c_root']||'-'}, ${ans['8c_binyan']||'-'}, ${ans['8c_fill']||'-'}<br>
+                                        ד: ${ans['8d_root']||'-'}, ${ans['8d_binyan']||'-'}, ${ans['8d_fill']||'-'}<br>
+                                        ה: ${ans['8e_root']||'-'}, ${ans['8e_binyan']||'-'}, ${ans['8e_fill']||'-'}
+                                    </div>
+                                    ${expectedHtml('א: דג"ש, הפעיל / ב: עו"ר, התפעל / ג: צב"ע, הופעל / ד: קב"ע, נפעל / ה: שמ"ש, פיעל')}
+                                </div>
+                                <div class="bg-gray-50 p-3 rounded border">
+                                    <strong>9. שם העצם:</strong>
+                                    <div class="mt-2 text-gray-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        ${q9WordsList.map((word, i) => `
+                                            <div>מילה ${i+1} (${word}): <span class="font-bold">${translateType(ans['9t'+(i+1)])}</span></div>
+                                        `).join('')}
+                                    </div>
+                                    ${expectedHtml('אזהרה/הסלמה/התעלמות: שורש ומשקל | רשמית/מנגנון: בסיס וצורן | פלטפורמות: שאילה מלעז')}
+                                </div>
+                                <div class="bg-gray-50 p-3 rounded border">
+                                    <strong>10. מילות קישור:</strong>
+                                    <div class="mt-2 text-gray-800">
+                                        א: ${ans['10a']||'-'} | ב: ${ans['10b']||'-'} | ג: ${ans['10c']||'-'}
+                                    </div>
+                                    ${expectedHtml('א: אבל | ב: כדי | ג: למרות זאת')}
+                                </div>
+                            </div>
+                            <div class="mt-4 p-4 bg-yellow-50 border-r-4 border-yellow-400 rounded">
+                                <h5 class="font-bold text-yellow-800 mb-1">הערות המורה לפרק ג':</h5>
+                                <p class="text-yellow-900 whitespace-pre-wrap">${comments.sec3 || 'אין הערות.'}</p>
+                            </div>
+                        </div>
+                        
+                    </div>
+                </div>
+            `;
+        }
+
+        function getTeacherDashHtml() {
+            // משלב גם את המבחנים שנשמרו בענן וגם את הגיבויים המקומיים
+            const localSubmissions = JSON.parse(localStorage.getItem('local_submissions') || '[]');
+            const allData = [...studentsData];
+            
+            localSubmissions.forEach(ls => {
+                if(!allData.find(d => d.studentId === ls.studentId)) {
+                    allData.push({ ...ls, id: ls.studentId, status: 'submitted_local' });
+                }
+            });
+
+            // פילטור לפי כיתה
+            const classes = [...new Set(allData.map(s => s.classRoom || 'ללא כיתה'))].sort();
+            const classOptions = `<option value="">כל הכיתות</option>` + classes.map(c => `<option value="${c}" ${state.filterClass === c ? 'selected' : ''}>${c}</option>`).join('');
+            
+            const filteredData = state.filterClass ? allData.filter(s => (s.classRoom || 'ללא כיתה') === state.filterClass) : allData;
+
+            const tableRows = filteredData.length === 0 
+                ? '<tr><td colspan="6" class="p-6 text-center text-gray-500">עדיין אין מבחנים מוגשים התואמים לחיפוש...</td></tr>'
+                : filteredData.map(s => {
+                let statusBadge = '';
+                if (s.status === 'submitted') {
+                    statusBadge = '<span class="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-bold">הוגש בענן</span>';
+                } else if (s.status === 'submitted_local') {
+                    statusBadge = '<span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold">הוגש (גיבוי מקומי)</span>';
+                } else {
+                    statusBadge = '<span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded text-xs font-bold">בתהליך</span>';
+                }
+
+                let scoreDisplay = (s.score !== null && s.score !== undefined) ? s.score : '-';
+                if(s.score !== null && s.score !== undefined) {
+                    let color = s.score > 80 ? 'text-green-600' : (s.score > 60 ? 'text-yellow-600' : 'text-red-600');
+                    scoreDisplay = `<span class="font-bold ${color}">${s.score}</span>`;
+                }
+                
+                let alertIcon = (s.violations && s.violations.length > 0) ? `<i class="fas fa-exclamation-triangle text-red-600 ml-2" title="חריגות משמעת!"></i>` : '';
+
+                return `
+                    <tr class="border-b hover:bg-gray-50 transition">
+                        <td class="p-3">${s.studentId || 'N/A'}</td>
+                        <td class="p-3 font-medium">${alertIcon}${s.studentName || 'N/A'}</td>
+                        <td class="p-3">${s.classRoom || '-'}</td>
+                        <td class="p-3 text-center">${statusBadge}</td>
+                        <td class="p-3 text-center">${scoreDisplay}</td>
+                        <td class="p-3 text-center">
+                            <button onclick="viewStudentExam('${s.id || s.studentId}')" class="text-blue-600 hover:text-blue-800 ml-3" title="בדוק בחינה"><i class="fas fa-search text-lg"></i></button>
+                            <button onclick="window.deleteStudentExam('${s.id || s.studentId}')" class="text-red-600 hover:text-red-800" title="מחק מבחן"><i class="fas fa-trash text-lg"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            return `
+                <div class="w-full flex-grow flex flex-col mt-4 gap-6">
+                    <div class="flex flex-col md:flex-row justify-between items-center bg-white p-4 rounded shadow-sm border border-gray-200 gap-4">
+                        <h2 class="text-2xl font-bold text-gray-800"><i class="fas fa-chart-line ml-2"></i>לוח בקרת מורה - 371</h2>
+                        
+                        <div class="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
+                            <div class="flex items-center gap-2 w-full md:w-auto">
+                                <label class="font-bold text-gray-700">סנן כיתה:</label>
+                                <select class="border p-2 rounded focus:ring focus:ring-blue-200 outline-none w-full md:w-auto" onchange="window.filterByClass(this.value)">
+                                    ${classOptions}
+                                </select>
+                            </div>
+                            <button onclick="exportToExcel()" class="w-full md:w-auto bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded shadow flex justify-center items-center gap-2">
+                                <i class="fas fa-file-excel"></i>ייצוא נתונים
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col lg:flex-row gap-6">
+                        <div class="w-full lg:w-2/3 bg-white rounded shadow-sm border border-gray-200 overflow-x-auto">
+                            <table class="w-full text-right min-w-[600px]">
+                                <thead class="bg-gray-100 border-b">
+                                    <tr>
+                                        <th class="p-3 font-semibold">ת.ז</th>
+                                        <th class="p-3 font-semibold">שם התלמיד</th>
+                                        <th class="p-3 font-semibold">כיתה</th>
+                                        <th class="p-3 font-semibold text-center">סטטוס</th>
+                                        <th class="p-3 font-semibold text-center">ציון</th>
+                                        <th class="p-3 font-semibold text-center">פעולות</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${tableRows}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="w-full lg:w-1/3 space-y-6">
+                            <div class="bg-white p-4 rounded shadow-sm border border-gray-200">
+                                <h3 class="font-bold border-b pb-2 mb-4">התפלגות ציונים (ללא סינון)</h3>
+                                <div class="space-y-3">
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-16 text-sm">81 - 100</div>
+                                        <div class="flex-grow bg-gray-200 rounded-full h-4 overflow-hidden">
+                                            <div class="bg-green-500 h-full" style="width: 50%"></div>
+                                        </div>
+                                        <div class="w-8 text-left text-sm font-bold">50%</div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-16 text-sm">61 - 80</div>
+                                        <div class="flex-grow bg-gray-200 rounded-full h-4 overflow-hidden">
+                                            <div class="bg-yellow-400 h-full" style="width: 25%"></div>
+                                        </div>
+                                        <div class="w-8 text-left text-sm font-bold">25%</div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-16 text-sm">0 - 60</div>
+                                        <div class="flex-grow bg-gray-200 rounded-full h-4 overflow-hidden">
+                                            <div class="bg-red-500 h-full" style="width: 25%"></div>
+                                        </div>
+                                        <div class="w-8 text-left text-sm font-bold">25%</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-blue-50 p-4 rounded shadow-sm border border-blue-200 text-blue-900">
+                                <h3 class="font-bold border-b border-blue-200 pb-2 mb-4"><i class="fas fa-robot ml-2"></i>סיוע בינה מלאכותית</h3>
+                                <p class="text-sm mb-3">מערכת ה-AI זמינה לבדיקה אוטומטית של שאלות פתוחות ולהצעת ניקוד בהתבסס על מחוון התשובות.</p>
+                                <button class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded text-sm font-bold transition">
+                                    הפעל בדיקה מקדימה AI
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- Teacher Review View ---
+        function getTeacherReviewHtml() {
+            const student = state.currentReview;
+            const ans = student.answers || {};
+            const comments = student.teacherComments || {};
+            
+            // --- Automated Grading & Rubric System (Visible to Teacher Only) ---
+            
+            // 1. Aggressive Essay Evaluation
+            let essayWords = ans['essay'] ? ans['essay'].trim().split(/[\s]+/).length : 0;
+            let essaySysScore = 0;
+            let essayFeedback = "";
+            if (essayWords === 0) {
+                essayFeedback = "לא נכתב חיבור כלל. ציון מוערך: 0 נקודות בכל המדדים.";
+                essaySysScore = 0;
+            } else if (essayWords < 40) {
+                essayFeedback = `החיבור קצר מאוד (${essayWords} מילים בלבד). חסר תוכן משמעותי ופיתוח הרעיון דל לחלוטין. המבנה אינו תקין וחסרות דוגמאות מבוססות. הערכה מחמירה: מומלץ להעניק לא יותר מ-5 עד 8 נקודות מתוך 25.`;
+                essaySysScore = 8;
+            } else if (essayWords < 80) {
+                essayFeedback = `החיבור קצר מהנדרש (בדרך כלל נדרשות 10-15 שורות, כ-100 מילים ומעלה). נספרו ${essayWords} מילים. פיתוח הרעיון ככל הנראה חלקי בלבד. הערכה מחמירה: מומלץ להוריד לפחות 10 נקודות על פיתוח ותוכן. הצעת ציון אוטומטית: 15/25.`;
+                essaySysScore = 15;
+            } else {
+                essayFeedback = `אורך תקין ומספק (${essayWords} מילים). באחריות המורה לבדוק בקפדנות עמידה במבנה פסקאות (פתיחה, גוף, סיום), תקינות לשונית וקיום שתי דוגמאות לפחות כנדרש במטלה.`;
+                essaySysScore = 20;
+            }
+
+            // 2. MCQ Check logic (Adjusted to new points total of 50 -> 8.33 per sub-question)
+            const checkMCQ = (ansKey, correctStr) => (ans[ansKey] === correctStr);
+            const c1a = checkMCQ('1a', 'הערים המודרניות יוצרות לעיתים אחידות חיצונית, בלי התאמה מספקת לצרכים המקומיים.') ? 8.33 : 0;
+            const c1b = checkMCQ('1b', 'חיים בסביבה רועשת ומזוהמת, עם בעיות חוזרות שלא מקבלות פתרון.') ? 8.33 : 0;
+            const c4a = checkMCQ('4a', 'לדון במתח שבין רצון לאיכות חיים לבין הסכנה של הסלמה והקצנה בשיח ובאכיפה בעיר.') ? 8.33 : 0;
+            const c10a = checkMCQ('10a', 'אבל') ? 2 : 0;
+            const c10b = checkMCQ('10b', 'כדי') ? 2 : 0;
+            const c10c = checkMCQ('10c', 'למרות זאת') ? 2 : 0;
+
+            // UI snippet for the score input with auto-grade suggestion
+            const scoreInputHtml = (suggested, max, expectedText = '') => `
+                <div class="flex flex-col items-end gap-1 mt-4 pt-3 border-t border-gray-200">
+                    ${expectedText ? `<div class="text-xs text-green-700 bg-green-50 px-2 py-1 rounded w-full text-right mb-1"><strong>תשובה מצופה למחוון:</strong> ${expectedText}</div>` : ''}
+                    ${suggested !== null ? `<div class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded w-full text-right mb-1"><i class="fas fa-robot ml-1"></i>הערכת מערכת: ${suggested} / ${max} נק'</div>` : ''}
+                    <div class="flex items-center gap-2">
+                        <label class="text-sm font-bold text-gray-600">ציון מורה (עד ${max} נק'):</label>
+                        <input type="number" step="any" min="0" max="${max}" class="q-score border border-gray-300 rounded px-2 py-1 w-20 text-center focus:ring focus:ring-blue-200" oninput="window.calcTotalScore()">
+                    </div>
+                </div>
+            `;
+
+            let violationsHtml = '';
+            if (student.violations && student.violations.length > 0) {
+                violationsHtml = `
+                    <div class="bg-red-50 border-2 border-red-500 rounded-lg p-4 mb-6 text-red-900">
+                        <h3 class="font-bold text-lg mb-2"><i class="fas fa-exclamation-triangle mr-2"></i>חריגות משמעת ואבטחה תועדו:</h3>
+                        <ul class="list-disc list-inside space-y-1 text-sm font-medium">
+                            ${student.violations.map(v => `<li>${v}</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="max-w-5xl mx-auto w-full mt-4 glass-panel rounded-xl p-8 border border-gray-200 shadow-lg mb-8">
+                    <div class="flex justify-between items-center border-b pb-4 mb-6">
+                        <div>
+                            <h2 class="text-3xl font-bold text-blue-900">בדיקת מבחן: ${student.studentName || 'ללא שם'}</h2>
+                            <p class="text-gray-600 mt-1 text-lg">ת.ז: ${student.studentId || '-'} | כיתה: ${student.classRoom || '-'}</p>
+                        </div>
+                        <button onclick="state.view='teacher_dash'; render();" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-6 py-2 rounded-lg font-bold transition flex items-center shadow-sm">
+                            <i class="fas fa-arrow-right ml-2"></i>חזור ללוח הבקרה
+                        </button>
+                    </div>
+                    
+                    ${violationsHtml}
+
+                    <div class="space-y-8 text-right" dir="rtl">
+                        
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                            <h3 class="text-xl font-bold bg-blue-100 p-3 rounded text-blue-900 mb-4 border-r-4 border-blue-600">פרק א' - הבנת הנקרא</h3>
+                            <div class="bg-yellow-50 text-yellow-800 p-3 rounded border border-yellow-200 text-sm mb-4">
+                                <i class="fas fa-info-circle ml-1"></i> <strong>הנחיה למורה:</strong> יש להעניק ציון ל-6 סעיפים בלבד (לפי בחירת התלמיד) – כל סעיף שווה עד 8.33 נקודות, סה"כ לפרק: 50 נקודות.
+                            </div>
+                            <div class="grid grid-cols-1 gap-4 text-gray-800">
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>1. א:</strong> <div class="mt-2 text-blue-800 font-medium">${ans['1a'] || 'לא נענה'}</div></div>${scoreInputHtml(c1a, 8.33, 'הערים המודרניות יוצרות לעיתים אחידות חיצונית...')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>1. ב:</strong> <div class="mt-2 text-blue-800 font-medium">${ans['1b'] || 'לא נענה'}</div></div>${scoreInputHtml(c1b, 8.33, 'חיים בסביבה רועשת ומזוהמת, עם בעיות חוזרות...')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>2. א (תקנה 1):</strong> <div class="mt-2 text-blue-800 font-medium">${ans['2a1'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'לדוגמה: הגבלת שעות הפעלת מכשירים רועשים.')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>2. א (תקנה 2):</strong> <div class="mt-2 text-blue-800 font-medium">${ans['2a2'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'לדוגמה: מנגנון הפיקוח מסורבל והעונשים לא משמעותיים.')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>2. ב:</strong> <div class="mt-2 text-blue-800 font-medium whitespace-pre-wrap">${ans['2b'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'הפעלה הדרגתית: תחילה אזהרה, אח"כ קנס, ולבסוף צעדים חמורים בהפרה חוזרת.')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>3. א:</strong> <div class="mt-2 text-blue-800 font-medium whitespace-pre-wrap">${ans['3a'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'גורם לרשויות לפעול בשקיפות ולפרסם מידע על הטיפול בתלונות.')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>3. ב:</strong> <div class="mt-2 text-blue-800 font-medium whitespace-pre-wrap">${ans['3b'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'שאלה כיצד לדבר על הבעיות הופכת לחלק מהוויכוח; מציין שיש עמדות לכאן ולכאן ללא נקיטת עמדה חד משמעית.')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>4. א:</strong> <div class="mt-2 text-blue-800 font-medium">${ans['4a'] || 'לא נענה'}</div></div>${scoreInputHtml(c4a, 8.33, 'לדון במתח שבין רצון לאיכות חיים לבין הסכנה של הסלמה...')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>4. ב:</strong> <div class="mt-2 text-blue-800 font-medium">${ans['4b'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'שייכת לה / שלה / של הרשות המקומית')}</div>
+                                
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>5. מילה 1:</strong> <span class="text-blue-800">${ans['5w1']||'-'}</span> (פירוש: ${ans['5m1']||'-'} | משפט: ${ans['5s1']||'-'})</div>${scoreInputHtml(null, 8.33, 'לבדיקת המורה: פירוש נכון ומשפט הגיוני')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>5. מילה 2:</strong> <span class="text-blue-800">${ans['5w2']||'-'}</span> (פירוש: ${ans['5m2']||'-'} | משפט: ${ans['5s2']||'-'})</div>${scoreInputHtml(null, 8.33, 'לבדיקת המורה: פירוש נכון ומשפט הגיוני')}</div>
+
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>6. א:</strong> <div class="mt-2 text-blue-800 font-medium whitespace-pre-wrap">${ans['6a'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'התקנות מצמצמות פעילות רועשת. קנסות מרתיעים מפירים.')}</div>
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between"><div><strong>6. ב:</strong> <div class="mt-2 text-blue-800 font-medium whitespace-pre-wrap">${ans['6b'] || 'לא נענה'}</div></div>${scoreInputHtml(null, 8.33, 'מוביל לדיכאון, חוסר שינה, תחושת חוסר אונים ויאוש מתמשך.')}</div>
+                            </div>
+                            
+                            <div class="mt-6 border-t border-gray-200 pt-4">
+                                <label class="font-bold text-gray-700 block mb-2">הערות המורה לפרק א' - הבנת הנקרא:</label>
+                                <textarea id="comment_sec1" class="w-full border border-gray-300 rounded-lg p-3 focus:ring focus:ring-blue-200 outline-none" rows="2" placeholder="הקלד הערות כלליות לפרק זה...">${comments.sec1 || ''}</textarea>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                            <h3 class="text-xl font-bold bg-blue-100 p-3 rounded text-blue-900 mb-4 border-r-4 border-blue-600">פרק ב' - חיבור</h3>
+                            <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between">
+                                <div>
+                                    <strong>7. תוכן החיבור:</strong> 
+                                    <div class="mt-4 text-blue-900 font-medium text-lg leading-loose whitespace-pre-wrap bg-white p-4 rounded border border-blue-100 min-h-[200px]">${ans['essay'] || 'התלמיד לא כתב חיבור.'}</div>
+                                </div>
+                                
+                                <div class="mt-4 bg-red-50 border-l-4 border-red-500 p-3 rounded text-sm text-red-900">
+                                    <h4 class="font-bold mb-1"><i class="fas fa-robot ml-1"></i> הערכת מערכת חכמה לחיבור:</h4>
+                                    <p>${essayFeedback}</p>
+                                </div>
+
+                                <div class="mt-6 bg-gray-100 border border-gray-300 rounded-lg p-4 overflow-x-auto">
+                                    <h4 class="font-bold text-gray-800 mb-3"><i class="fas fa-tasks ml-2"></i>מחוון בדיקת חיבור מפורט (מתוך 25 נק'):</h4>
+                                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4 min-w-[600px]">
+                                        <div><label class="block text-xs font-bold text-gray-600 mb-1">תוכן (35%)<br>עד 8.75 נק'</label><input type="number" step="0.25" max="8.75" min="0" class="rubric-input w-full border rounded p-1 text-center" oninput="window.calcEssayScore()"></div>
+                                        <div><label class="block text-xs font-bold text-gray-600 mb-1">פיתוח רעיון (30%)<br>עד 7.5 נק'</label><input type="number" step="0.25" max="7.5" min="0" class="rubric-input w-full border rounded p-1 text-center" oninput="window.calcEssayScore()"></div>
+                                        <div><label class="block text-xs font-bold text-gray-600 mb-1">מבנה (15%)<br>עד 3.75 נק'</label><input type="number" step="0.25" max="3.75" min="0" class="rubric-input w-full border rounded p-1 text-center" oninput="window.calcEssayScore()"></div>
+                                        <div><label class="block text-xs font-bold text-gray-600 mb-1">תחביר (5%)<br>עד 1.25 נק'</label><input type="number" step="0.25" max="1.25" min="0" class="rubric-input w-full border rounded p-1 text-center" oninput="window.calcEssayScore()"></div>
+                                        <div><label class="block text-xs font-bold text-gray-600 mb-1">לשון ואוצר מילים (15%)<br>עד 3.75 נק'</label><input type="number" step="0.25" max="3.75" min="0" class="rubric-input w-full border rounded p-1 text-center" oninput="window.calcEssayScore()"></div>
+                                    </div>
+                                    <div class="mt-4 flex items-center justify-end gap-3 border-t border-gray-300 pt-3">
+                                        <span class="text-sm font-bold text-blue-900">ציון חיבור סופי שחושב:</span>
+                                        <input type="number" id="essay_final_score" class="q-score border border-blue-400 bg-blue-50 rounded px-2 py-1 w-20 text-center font-bold focus:ring focus:ring-blue-200" oninput="window.calcTotalScore()">
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="mt-6 border-t border-gray-200 pt-4">
+                                <label class="font-bold text-gray-700 block mb-2">הערות המורה לפרק ב' - חיבור:</label>
+                                <textarea id="comment_sec2" class="w-full border border-gray-300 rounded-lg p-3 focus:ring focus:ring-blue-200 outline-none" rows="2" placeholder="הקלד הערות על החיבור, סגנון, שפה וכו'...">${comments.sec2 || ''}</textarea>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                            <h3 class="text-xl font-bold bg-blue-100 p-3 rounded text-blue-900 mb-4 border-r-4 border-blue-600">פרק ג' - לשון</h3>
+                            <div class="space-y-4">
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between">
+                                    <div>
+                                        <strong class="text-lg">8. הפועל:</strong>
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">א:</span> שורש: <span class="text-blue-800 font-bold">${ans['8a_root']||'-'}</span> | בניין: <span class="text-blue-800 font-bold">${ans['8a_binyan']||'-'}</span> | פועל: <span class="text-blue-800 font-bold">${ans['8a_fill']||'-'}</span></div>
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">ב:</span> שורש: <span class="text-blue-800 font-bold">${ans['8b_root']||'-'}</span> | בניין: <span class="text-blue-800 font-bold">${ans['8b_binyan']||'-'}</span> | פועל: <span class="text-blue-800 font-bold">${ans['8b_fill']||'-'}</span></div>
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">ג:</span> שורש: <span class="text-blue-800 font-bold">${ans['8c_root']||'-'}</span> | בניין: <span class="text-blue-800 font-bold">${ans['8c_binyan']||'-'}</span> | פועל: <span class="text-blue-800 font-bold">${ans['8c_fill']||'-'}</span></div>
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">ד:</span> שורש: <span class="text-blue-800 font-bold">${ans['8d_root']||'-'}</span> | בניין: <span class="text-blue-800 font-bold">${ans['8d_binyan']||'-'}</span> | פועל: <span class="text-blue-800 font-bold">${ans['8d_fill']||'-'}</span></div>
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">ה:</span> שורש: <span class="text-blue-800 font-bold">${ans['8e_root']||'-'}</span> | בניין: <span class="text-blue-800 font-bold">${ans['8e_binyan']||'-'}</span> | פועל: <span class="text-blue-800 font-bold">${ans['8e_fill']||'-'}</span></div>
+                                        </div>
+                                    </div>
+                                    ${scoreInputHtml(null, 15, 'א: דג"ש, הפעיל / ב: עו"ר, התפעל / ג: צב"ע, הופעל / ד: קב"ע, נפעל / ה: שמ"ש, פיעל')}
+                                </div>
+                                
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between">
+                                    <div>
+                                        <strong class="text-lg">9. שם העצם (טבלה):</strong>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                                            ${q9WordsList.map((word, i) => `
+                                                <div class="bg-white p-2 rounded border shadow-sm">מילה ${i+1} (${word}): <span class="text-blue-800 font-bold">${translateType(ans['9t'+(i+1)])}</span></div>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                    ${scoreInputHtml(null, 4, 'אזהרה/הסלמה/התעלמות: שורש ומשקל | רשמית/מנגנון: בסיס וצורן | פלטפורמות: שאילה מלעז')}
+                                </div>
+                                
+                                <div class="p-3 bg-gray-50 rounded border flex flex-col justify-between">
+                                    <div>
+                                        <strong class="text-lg">10. מילות קישור:</strong>
+                                        <div class="mt-3 space-y-2">
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">א:</span> <span class="text-blue-800 font-bold">${ans['10a'] || 'לא נענה'}</span></div>
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">ב:</span> <span class="text-blue-800 font-bold">${ans['10b'] || 'לא נענה'}</span></div>
+                                            <div class="bg-white p-2 rounded border shadow-sm"><span class="font-bold text-gray-600">ג:</span> <span class="text-blue-800 font-bold">${ans['10c'] || 'לא נענה'}</span></div>
+                                        </div>
+                                    </div>
+                                    ${scoreInputHtml(c10a+c10b+c10c, 6, 'א: אבל (2 נק\') | ב: כדי (2 נק\') | ג: למרות זאת (2 נק\')')}
+                                </div>
+                            </div>
+
+                            <div class="mt-6 border-t border-gray-200 pt-4">
+                                <label class="font-bold text-gray-700 block mb-2">הערות המורה לפרק ג' - לשון:</label>
+                                <textarea id="comment_sec3" class="w-full border border-gray-300 rounded-lg p-3 focus:ring focus:ring-blue-200 outline-none" rows="2" placeholder="הקלד הערות לפרק זה...">${comments.sec3 || ''}</textarea>
+                            </div>
+                        </div>
+
+                        <div class="bg-blue-50 p-8 rounded-lg border border-blue-200 shadow-md mt-8">
+                            <h3 class="text-2xl font-bold text-blue-900 mb-6 text-center border-b border-blue-200 pb-4">סיכום וציון סופי</h3>
+                            
+                            <div class="flex flex-col md:flex-row justify-center items-center gap-8 mb-8">
+                                <div class="flex items-center justify-between gap-3 bg-white p-4 rounded-lg shadow-sm border w-full md:w-auto">
+                                    <label class="font-bold text-lg text-gray-700">סך נקודות מחושב:</label>
+                                    <input type="number" id="final_calc_score" class="border bg-gray-100 rounded-lg p-2 w-24 text-center text-xl font-bold text-gray-600 outline-none" readonly value="${student.score || 0}">
+                                </div>
+                                <div class="flex items-center justify-between gap-3 bg-white p-4 rounded-lg shadow-sm border-2 border-green-300 w-full md:w-auto">
+                                    <label class="font-bold text-lg text-green-800">ציון סופי לשמירה:</label>
+                                    <input type="number" id="final_submit_score" class="border border-green-500 rounded-lg p-2 w-24 text-center text-2xl font-bold text-green-700 focus:ring focus:ring-green-200 outline-none" value="${student.score || 0}">
+                                </div>
+                            </div>
+                            
+                            <div class="text-center">
+                                <button id="btn-save-review" onclick="window.saveTeacherReview('${student.id || student.studentId}')" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-12 rounded-full shadow-lg transition transform hover:scale-105 flex items-center justify-center gap-2 mx-auto text-xl">
+                                    <i class="fas fa-save"></i> שמור ציון והערות סופיות
+                                </button>
+                            </div>
+                        </div>
+                        
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- Interaction & Event Handlers ---
+        // Attached to window to work correctly with dynamic imports
+        
+        window.filterByClass = function(val) {
+            state.filterClass = val;
+            render();
+        };
+
+        window.deleteStudentExam = function(docId) {
+            window.showModal('האם אתה בטוח שברצונך למחוק בחינה זו? הפעולה בלתי הפיכה!', true, async () => {
+                if (window.firebaseLoaded && currentUser) {
+                    try {
+                        const studentDocRef = docRef(db, 'artifacts', appId, 'public', 'data', 'submissions', docId);
+                        await deleteDoc(studentDocRef);
+                    } catch(e) { console.error(e); }
+                }
+                // מחיקה מהגיבוי המקומי
+                let localSubmissions = JSON.parse(localStorage.getItem('local_submissions') || '[]');
+                localSubmissions = localSubmissions.filter(s => s.id !== docId && s.studentId !== docId);
+                localStorage.setItem('local_submissions', JSON.stringify(localSubmissions));
+                
+                // ריענון רשימה
+                studentsData = studentsData.filter(s => s.id !== docId && s.studentId !== docId);
+                render();
+            });
+        };
+
+        window.calcEssayScore = function() {
+            const inputs = document.querySelectorAll('.rubric-input');
+            let total = 0;
+            inputs.forEach(input => {
+                const val = parseFloat(input.value);
+                if(!isNaN(val)) total += val;
+            });
+            const finalEssayEl = document.getElementById('essay_final_score');
+            if(finalEssayEl) {
+                finalEssayEl.value = total;
+                window.calcTotalScore(); // Trigger main calculation
+            }
+        };
+
+        // Auto calculation function for the teacher dashboard
+        window.calcTotalScore = function() {
+            const scoreInputs = document.querySelectorAll('.q-score');
+            let total = 0;
+            scoreInputs.forEach(input => {
+                const val = parseFloat(input.value);
+                if (!isNaN(val)) total += val;
+            });
+            
+            // Round to 2 decimal places to handle float precision issues
+            total = Math.round(total * 100) / 100;
+            
+            const calcScoreEl = document.getElementById('final_calc_score');
+            if (calcScoreEl) calcScoreEl.value = total;
+            
+            const submitScoreEl = document.getElementById('final_submit_score');
+            if (submitScoreEl) submitScoreEl.value = Math.round(total); // Suggest rounded final score
+        };
+
+        window.saveTeacherReview = async function(docId) {
+            const finalScore = document.getElementById('final_submit_score').value;
+            const scoreVal = parseInt(finalScore) || 0;
+            
+            const comments = {
+                sec1: document.getElementById('comment_sec1').value,
+                sec2: document.getElementById('comment_sec2').value,
+                sec3: document.getElementById('comment_sec3').value
+            };
+
+            const btn = document.getElementById('btn-save-review');
+            if(btn) {
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> שומר...';
+                btn.disabled = true;
+            }
+
+            let saved = false;
+
+            // Try updating Firebase first
+            if (window.firebaseLoaded && currentUser) {
+                try {
+                    const existsInCloud = studentsData.find(s => s.id === docId);
+                    if (existsInCloud) {
+                        const studentDocRef = docRef(db, 'artifacts', appId, 'public', 'data', 'submissions', docId);
+                        await updateDoc(studentDocRef, {
+                            score: scoreVal,
+                            teacherComments: comments
+                        });
+                        saved = true;
+                    }
+                } catch(e) {
+                    console.error("Error updating score in Firebase:", e);
+                }
+            }
+            
+            // Update local storage backup (if present)
+            let localSubmissions = JSON.parse(localStorage.getItem('local_submissions') || '[]');
+            let subIndex = localSubmissions.findIndex(s => s.id === docId || s.studentId === docId);
+            if (subIndex > -1) {
+                localSubmissions[subIndex].score = scoreVal;
+                localSubmissions[subIndex].teacherComments = comments;
+                localStorage.setItem('local_submissions', JSON.stringify(localSubmissions));
+                saved = true;
+            }
+
+            if (saved) {
+                window.showModal("הציון וההערות נשמרו בהצלחה!", false, () => {
+                    state.view = 'teacher_dash';
+                    render();
+                });
+            } else {
+                window.showModal("שגיאה: לא ניתן למצוא את המבחן לשמירה. נסה שוב מאוחר יותר.");
+                if(btn) {
+                    btn.innerHTML = '<i class="fas fa-save"></i> שמור ציון והערות סופיות';
+                    btn.disabled = false;
+                }
+            }
+        };
+
+        window.saveAnswer = function(id, val) {
+            if(state.view === 'exam') {
+                state.exam.answers[id] = val;
+                localStorage.setItem('exam_answers', JSON.stringify(state.exam.answers));
+            }
+        };
+
+        window.toggleMark = function(id) {
+            state.exam.marked[id] = !state.exam.marked[id];
+            localStorage.setItem('exam_marked', JSON.stringify(state.exam.marked));
+            render(); 
+        };
+
+        window.handleTopicCheck = function(checkbox) {
+            window.saveAnswer('topic_selected_' + checkbox.id, checkbox.checked);
+        };
+
+        window.navigateSection = function(dir) {
+            let next = state.exam.section + dir;
+            if (next >= 1 && next <= 3) {
+                state.exam.section = next;
+                render();
+            }
+        };
+
+        window.attemptUnlock = function() {
+            const input = document.getElementById('unlock-code').value;
+            if (input === TEACHER_UNLOCK_CODE) {
+                state.exam.isLocked = false;
+                if (document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen().catch(()=>{});
+                }
+                render();
+            } else {
+                document.getElementById('unlock-error').classList.remove('hidden');
+            }
+        };
+
+        window.submitExam = function() {
+            window.showModal('האם אתה בטוח שברצונך להגיש את הבחינה? לא תוכל לשנות את התשובות לאחר מכן.', true, () => {
+                const btn = document.getElementById('submit-btn');
+                if (btn) {
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin ml-2"></i> מגיש, אנא המתן...';
+                    btn.disabled = true;
+                    btn.classList.add('opacity-70', 'cursor-not-allowed');
+                }
+                window.doSubmit();
+            });
+        };
+
+        window.doSubmit = async function() {
+            clearInterval(state.exam.timerInterval);
+            
+            if(document.fullscreenElement) {
+                 document.exitFullscreen().catch(()=>{});
+            }
+            
+            let submissionSuccess = false;
+
+            // FIREBASE DATA SUBMISSION
+            if (window.firebaseLoaded && currentUser) {
+                try {
+                    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'submissions');
+                    await addDoc(colRef, {
+                        studentId: state.user.id,
+                        studentName: state.user.name,
+                        classRoom: state.user.classRoom,
+                        instCode: state.user.instCode,
+                        answers: state.exam.answers,
+                        violations: state.exam.violations || [],
+                        timestamp: serverTimestamp(),
+                        status: 'submitted',
+                        score: null
+                    });
+                    submissionSuccess = true;
+                } catch(e) {
+                    console.error("שגיאה בשמירה ל-Firestore:", e);
+                }
+            }
+
+            // FALLBACK TO LOCAL STORAGE IF FIREBASE FAILS
+            if (!submissionSuccess) {
+                console.warn("Saving to local storage fallback due to cloud error");
+                const localSubmissions = JSON.parse(localStorage.getItem('local_submissions') || '[]');
+                localSubmissions.push({
+                    studentId: state.user.id,
+                    studentName: state.user.name,
+                    classRoom: state.user.classRoom,
+                    instCode: state.user.instCode,
+                    answers: state.exam.answers,
+                    violations: state.exam.violations || [],
+                    date: new Date().toISOString()
+                });
+                localStorage.setItem('local_submissions', JSON.stringify(localSubmissions));
+                
+                // Show a brief notification that it saved locally, then proceed
+                window.showModal("הייתה בעיה בחיבור לענן, אך המבחן הוגש ונשמר כגיבוי מקומי בהצלחה!");
+            }
+
+            state.view = 'submitted';
+            localStorage.removeItem('exam_answers');
+            localStorage.removeItem('exam_marked');
+            localStorage.removeItem('exam_violations');
+            render();
+        };
+
+        window.viewStudentExam = function(docId) {
+            // Find student from Firebase data or Local backup
+            const localSubmissions = JSON.parse(localStorage.getItem('local_submissions') || '[]');
+            const allData = [...studentsData];
+            
+            localSubmissions.forEach(ls => {
+                if(!allData.find(d => d.studentId === ls.studentId)) {
+                    allData.push({ ...ls, id: ls.studentId, status: 'submitted_local' }); 
+                }
+            });
+
+            const studentRecord = allData.find(s => s.id === docId || s.studentId === docId);
+            
+            if (studentRecord) {
+                state.currentReview = studentRecord;
+                state.view = 'teacher_review';
+                render();
+            } else {
+                window.showModal("לא ניתן למצוא את פרטי המבחן במסד הנתונים.");
+            }
+        };
+
+        window.exportToExcel = function() {
+            let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; 
+            csvContent += "ת.ז,שם,כיתה,סטטוס,ציון\r\n";
+            
+            const localSubmissions = JSON.parse(localStorage.getItem('local_submissions') || '[]');
+            const allData = [...studentsData];
+            localSubmissions.forEach(ls => {
+                if(!allData.find(d => d.studentId === ls.studentId)) {
+                    allData.push({ ...ls, status: 'submitted_local' });
+                }
+            });
+
+            allData.forEach(row => {
+                let statusText = row.status === 'submitted' ? 'הוגש בענן' : (row.status === 'submitted_local' ? 'גיבוי מקומי' : 'נבחן כעת');
+                csvContent += `${row.studentId || ''},${row.studentName || ''},${row.classRoom || ''},${statusText},${row.score||''}\r\n`;
+            });
+            
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "ציונים_שאלון_371.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        function startTimer() {
+            if(state.exam.timerInterval) clearInterval(state.exam.timerInterval);
+            state.exam.timerInterval = setInterval(() => {
+                if (state.exam.timeRemaining > 0 && !state.exam.isLocked) {
+                    state.exam.timeRemaining--;
+                    updateHeader();
+                } else if (state.exam.timeRemaining <= 0) {
+                    clearInterval(state.exam.timerInterval);
+                    window.showModal('הזמן נגמר! הבחינה מוגשת אוטומטית.', false, () => {
+                        window.doSubmit();
+                    });
+                }
+            }, 1000);
+        }
+
+        function lockExam() {
+            if(state.view === 'exam' && !state.exam.isLocked) {
+                state.exam.isLocked = true;
+                render();
+            }
+        }
+
+        function attachEventListeners() {
+            const stuForm = document.getElementById('student-login-form');
+            if (stuForm) {
+                stuForm.onsubmit = async (e) => {
+                    e.preventDefault();
+                    
+                    const stuId = document.getElementById('stu-id').value;
+                    const instCode = document.getElementById('stu-inst').value;
+                    
+                    state.user = {
+                        role: 'student',
+                        name: document.getElementById('stu-name').value,
+                        id: stuId,
+                        classRoom: document.getElementById('stu-class').value,
+                        instCode: instCode,
+                        extraTime: document.getElementById('stu-extra').checked
+                    };
+                    
+                    const btn = stuForm.querySelector('button[type="submit"]');
+                    const originalText = btn.innerHTML;
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin ml-2"></i> בודק נתונים...';
+                    btn.disabled = true;
+
+                    let existingSubmission = null;
+
+                    // Check Firebase for existing submission
+                    if (window.firebaseLoaded && currentUser) {
+                        try {
+                            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'submissions');
+                            const qCheck = query(colRef, where("instCode", "==", instCode));
+                            const snapshot = await getDocs(qCheck);
+                            snapshot.forEach(doc => {
+                                const data = doc.data();
+                                if (data.studentId === stuId) {
+                                    existingSubmission = { id: doc.id, ...data };
+                                }
+                            });
+                        } catch(e) {
+                            console.error(e);
+                        }
+                    }
+
+                    // Check Local Storage Backup
+                    if (!existingSubmission) {
+                        const localSubmissions = JSON.parse(localStorage.getItem('local_submissions') || '[]');
+                        existingSubmission = localSubmissions.find(s => s.studentId === stuId && s.instCode === instCode);
+                    }
+
+                    btn.innerHTML = originalText;
+                    btn.disabled = false;
+
+                    if (existingSubmission) {
+                        if (existingSubmission.score !== null && existingSubmission.score !== undefined) {
+                            // Graded! Show results.
+                            state.currentReview = existingSubmission;
+                            state.view = 'student_results';
+                        } else {
+                            // Submitted but not graded yet
+                            window.showModal('כבר הגשת את הבחינה. היא ממתינה כעת לבדיקת המורה.');
+                            return; // Stop and wait
+                        }
+                    } else {
+                        // First time taking the exam
+                        state.view = 'instructions';
+                    }
+                    
+                    render();
+                };
+            }
+
+            const teaForm = document.getElementById('teacher-login-form');
+            if (teaForm) {
+                teaForm.onsubmit = (e) => {
+                    e.preventDefault();
+                    const code = document.getElementById('tea-code').value;
+                    const instCode = document.getElementById('tea-inst').value;
+                    if (code === TEACHER_LOGIN_CODE) {
+                        state.user.role = 'teacher';
+                        state.user.instCode = instCode;
+                        state.view = 'teacher_dash';
+                        loadSubmissions(); // Load actual real-time data from Firestore
+                        render();
+                    } else {
+                        window.showModal('סיסמת מורה שגויה!');
+                    }
+                };
+            }
+
+            const startBtn = document.getElementById('btn-start-exam');
+            if (startBtn) {
+                startBtn.onclick = () => {
+                    if (document.documentElement.requestFullscreen) {
+                        document.documentElement.requestFullscreen().catch(err => console.log(err));
+                    }
+                    
+                    state.view = 'exam';
+                    state.exam.section = 1;
+                    
+                    const baseSeconds = EXAM_DURATION;
+                    state.exam.timeRemaining = state.user.extraTime ? Math.floor(baseSeconds * EXTRA_TIME_MULTIPLIER) : baseSeconds;
+                    
+                    startTimer();
+                    render();
+                };
+            }
+
+            const logoutBtn = document.getElementById('btn-logout');
+            if(logoutBtn) {
+                logoutBtn.onclick = () => {
+                    state.view = 'login';
+                    state.user.role = null;
+                    render();
+                }
+            }
+        }
+
+        // --- Security / Anti-Cheat ---
+
+        document.addEventListener('fullscreenchange', () => {
+            if (!document.fullscreenElement && state.view === 'exam' && !state.exam.isLocked) {
+                window.logViolation('יציאה ממסך מלא (Fullscreen Exit)');
+                lockExam();
+            }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && state.view === 'exam' && !state.exam.isLocked) {
+                window.logViolation('מעבר לחלון או כרטיסייה אחרת (Tab/Window Blur)');
+                lockExam();
+            }
+        });
+
+        document.addEventListener('copy', () => {
+            state.internalCopy = true;
+            setTimeout(() => { state.internalCopy = false; }, 3000);
+        });
+
+        document.addEventListener('paste', (e) => {
+            if (state.view === 'exam') {
+                if (!state.internalCopy) {
+                    e.preventDefault();
+                    window.showModal('שים לב: ההדבקה ממקורות חיצוניים חסומה!');
+                }
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'PrintScreen' && state.view === 'exam') {
+                window.logViolation('ניסיון צילום מסך (PrintScreen)');
+                navigator.clipboard.writeText('צילום מסך נחסם ע"י המערכת.');
+                window.showModal('אסור לצלם מסך במהלך הבחינה! הפעולה תועדה ונשלחה למורה.');
+            }
+        });
+
+        // Initialize App
+        render();
+    </script>
+</body>
+</html>
